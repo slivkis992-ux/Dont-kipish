@@ -126,6 +126,9 @@
     filter:contrast(2.1) brightness(1.12);
     clip-path:inset(0 0 12% 0);
   }
+  .skater-rider.is-crashing video{
+    filter:contrast(3.2) brightness(1.25);
+  }
 
   /* ---------- СЕКЦИИ ---------- */
   section.block{
@@ -252,7 +255,7 @@
     shopBtn.addEventListener('click', e => e.preventDefault());
   }
 
-  // ====== ПЛАВНЫЙ ЦИКЛ БЕЗ ДЁРГАНИЙ ======
+  // ====== ПЛАВНЫЙ ЦИКЛ + ЭФФЕКТ «КРАША ПИКСЕЛЯМИ» НА СТЫКАХ ======
   (function initSmoothSkater() {
     const track = document.getElementById('skater-track');
     const rider = document.getElementById('skater-rider');
@@ -274,9 +277,12 @@
 
     const THRESHOLD = 225;
     const PASS_DURATION_MS = 10000;
+    const CRASH_WINDOW_MS = 380; // длительность пиксельного «краша» на стыке цикла
+
     let useVideoFallback = false;
     let startTime = null;
-    let frameData = null;
+    let lastProgress = 0;
+    let crashUntil = 0;
 
     function switchToFallback() {
       if (useVideoFallback) return;
@@ -286,7 +292,55 @@
       video.play().catch(() => {});
     }
 
-    function processCurrentVideoFrame() {
+    function applyPixelCrashEffect(now) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const snap = ctx.getImageData(0, 0, w, h);
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Нарезаем кадр на горизонтальные «битые» полосы со сдвигом и пикселизацией
+      const slices = 14;
+      const sliceH = Math.max(2, Math.floor(h / slices));
+
+      for (let s = 0; s < slices; s++) {
+        const sy = s * sliceH;
+        const sh = s === slices - 1 ? h - sy : sliceH;
+        const glitchRoll = Math.sin(now * 0.06 + s * 2.7);
+        const shiftX = Math.abs(glitchRoll) > 0.45 ? Math.round(glitchRoll * 22) : 0;
+
+        ctx.drawImage(
+          tempCanvas,
+          0, sy, w, sh,
+          shiftX, sy, w, sh
+        );
+      }
+
+      // Поверх добавляем крупные «битые» пиксели/блоки в стиле рисунка
+      const blockSize = 8;
+      for (let i = 0; i < 42; i++) {
+        const bx = Math.floor(((Math.sin(now * 0.037 + i * 19.1) + 1) * 0.5) * (w / blockSize)) * blockSize;
+        const by = Math.floor(((Math.cos(now * 0.053 + i * 11.7) + 1) * 0.5) * (h / blockSize)) * blockSize;
+        if (i % 3 === 0) {
+          ctx.clearRect(bx, by, blockSize, blockSize);
+        } else {
+          ctx.fillStyle = 'rgba(17, 17, 17, 0.85)';
+          ctx.fillRect(bx, by, blockSize, blockSize);
+        }
+      }
+
+      // Лёгкий сдвиг остаточного кадра для эффекта рассинхрона
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(
+        { getWidth: () => w }, // не используется, рисуем из временного буфера
+        0, 0
+      );
+      ctx.restore();
+      void snap;
+    }
+
+    function processCurrentVideoFrame(now, isCrashing) {
       if (useVideoFallback || video.readyState < 2) return;
       try {
         tempCtx.fillStyle = '#ffffff';
@@ -302,8 +356,8 @@
 
         tempCtx.drawImage(video, dx, dy, dw, dh);
 
-        frameData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
-        const data = frameData.data;
+        const frame = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+        const data = frame.data;
 
         for (let i = 0; i < data.length; i += 4) {
           if (data[i + 3] === 0) continue;
@@ -321,8 +375,16 @@
           }
         }
 
+        // Кладём очищенный кадр в tempCanvas, чтобы резать полосы уже без белого фона
+        tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+        tempCtx.putImageData(frame, 0, 0);
+
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.putImageData(frameData, 0, 0);
+        ctx.drawImage(tempCanvas, 0, 0);
+
+        if (isCrashing) {
+          applyPixelCrashEffect(now);
+        }
       } catch (err) {
         switchToFallback();
       }
@@ -333,12 +395,27 @@
       const elapsed = (now - startTime) % PASS_DURATION_MS;
       const progress = elapsed / PASS_DURATION_MS;
 
+      // Если начался новый цикл — запускаем короткий «краш» пикселями
+      if (progress < lastProgress) {
+        crashUntil = now + CRASH_WINDOW_MS;
+      }
+      lastProgress = progress;
+
+      const isCrashing = now < crashUntil;
+      rider.classList.toggle('is-crashing', isCrashing);
+
       const trackWidth = track.clientWidth || window.innerWidth;
       const riderWidth = rider.clientWidth || 240;
 
       const startX = -riderWidth * 0.65;
       const endX = trackWidth - riderWidth * 0.35;
-      const x = startX + (endX - startX) * progress;
+      let x = startX + (endX - startX) * progress;
+
+      let yOffset = 0;
+      if (isCrashing) {
+        x += Math.sin(now * 0.09) * 10;
+        yOffset = Math.cos(now * 0.11) * 5;
+      }
 
       let opacity = 1;
       if (progress < 0.08) {
@@ -347,21 +424,23 @@
         opacity = Math.max(0, (1 - progress) / 0.08);
       }
 
-      rider.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+      rider.style.transform = `translate3d(${x.toFixed(1)}px, ${yOffset.toFixed(1)}px, 0)`;
       rider.style.opacity = opacity.toFixed(3);
+
+      return isCrashing;
     }
 
     function onRaf(now) {
-      updatePositionAndOpacity(now);
-      if (!useVideoFallback && typeof video.requestVideoFrameCallback !== 'function') {
-        processCurrentVideoFrame();
+      const isCrashing = updatePositionAndOpacity(now);
+      if (!useVideoFallback && (isCrashing || typeof video.requestVideoFrameCallback !== 'function')) {
+        processCurrentVideoFrame(now, isCrashing);
       }
       requestAnimationFrame(onRaf);
     }
 
     if (typeof video.requestVideoFrameCallback === 'function') {
-      const onVideoFrame = () => {
-        processCurrentVideoFrame();
+      const onVideoFrame = (now) => {
+        processCurrentVideoFrame(now, now < crashUntil);
         if (!useVideoFallback) {
           video.requestVideoFrameCallback(onVideoFrame);
         }
