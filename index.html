@@ -113,13 +113,12 @@
   }
   .skater-rider{
     position:absolute;
-    /* Опускаем так, чтобы колёса скейта стояли ровно на чёрной полоске */
     bottom:-16px;
     left:0;
     width:240px;
     height:135px;
+    opacity:0;
     will-change:transform, opacity;
-    animation:skateAcross 10s linear infinite;
   }
   .skater-rider canvas,
   .skater-rider video{
@@ -131,23 +130,6 @@
     mix-blend-mode:multiply;
     filter:contrast(2.1) brightness(1.12);
     clip-path:inset(0 0 12% 0);
-  }
-
-  @keyframes skateAcross{
-    0%{
-      transform:translateX(-180px);
-      opacity:0;
-    }
-    6%{
-      opacity:1;
-    }
-    94%{
-      opacity:1;
-    }
-    100%{
-      transform:translateX(calc(92vw - 60px));
-      opacity:0;
-    }
   }
 
   /* ---------- СЕКЦИИ ---------- */
@@ -187,7 +169,6 @@
       width:180px;
       height:101px;
       bottom:-12px;
-      animation-duration:7.5s;
     }
   }
 </style>
@@ -241,7 +222,7 @@
 
   <!-- Нижняя полоска с вырезанным скейтбордистом -->
   <div class="bottom-line">
-    <div class="skater-track" aria-hidden="true">
+    <div class="skater-track" id="skater-track" aria-hidden="true">
       <div class="skater-rider" id="skater-rider">
         <canvas id="skater-canvas" width="320" height="180"></canvas>
       </div>
@@ -287,11 +268,12 @@
     shopBtn.addEventListener('click', e => e.preventDefault());
   }
 
-  // ====== УДАЛЕНИЕ БЕЛОГО ФОНА БЕЗ ЧЁРНЫХ ПОЛОС ======
-  (function initTransparentSkater() {
+  // ====== ПЛАВНЫЙ ЦИКЛ БЕЗ РЫВКОВ + ВЫРЕЗКА ФОНА ======
+  (function initSmoothSkater() {
+    const track = document.getElementById('skater-track');
     const rider = document.getElementById('skater-rider');
     const canvas = document.getElementById('skater-canvas');
-    if (!rider || !canvas) return;
+    if (!track || !rider || !canvas) return;
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const video = document.createElement('video');
@@ -307,7 +289,9 @@
     const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
 
     const THRESHOLD = 225;
+    const PASS_DURATION_MS = 10000; // длительность одного проезда по полоске (10 сек)
     let useVideoFallback = false;
+    let startTime = null;
 
     function switchToFallback() {
       if (useVideoFallback) return;
@@ -317,12 +301,35 @@
       video.play().catch(() => {});
     }
 
-    function renderFrame() {
-      if (useVideoFallback) return;
+    function updatePositionAndOpacity(progress) {
+      const trackWidth = track.clientWidth || window.innerWidth;
+      const riderWidth = rider.clientWidth || 240;
 
-      if (video.readyState >= 2) {
+      const startX = -riderWidth * 0.65;
+      const endX = trackWidth - riderWidth * 0.35;
+      const x = startX + (endX - startX) * progress;
+
+      // Плавное появление в начале (0..0.08) и плавное исчезновение в конце (0.92..1)
+      let opacity = 1;
+      if (progress < 0.08) {
+        opacity = progress / 0.08;
+      } else if (progress > 0.92) {
+        opacity = Math.max(0, (1 - progress) / 0.08);
+      }
+
+      rider.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`;
+      rider.style.opacity = opacity.toFixed(3);
+    }
+
+    function renderFrame(now) {
+      if (startTime === null) startTime = now;
+      const elapsed = (now - startTime) % PASS_DURATION_MS;
+      const progress = elapsed / PASS_DURATION_MS;
+
+      updatePositionAndOpacity(progress);
+
+      if (!useVideoFallback && video.readyState >= 2) {
         try {
-          // Заливаем белым, чтобы пустые поля по краям не становились чёрными
           tempCtx.fillStyle = '#ffffff';
           tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
@@ -359,7 +366,6 @@
           ctx.putImageData(frame, 0, 0);
         } catch (err) {
           switchToFallback();
-          return;
         }
       }
 
