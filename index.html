@@ -256,7 +256,6 @@
     video.playsInline = true;
     video.preload = 'auto';
 
-    // Хранит текущий прозрачный кадр без белого фона
     const cleanFrameCanvas = document.createElement('canvas');
     cleanFrameCanvas.width = canvas.width;
     cleanFrameCanvas.height = canvas.height;
@@ -264,12 +263,20 @@
 
     const THRESHOLD = 225;
     const PASS_DURATION_MS = 10000;
-    const CRASH_START_PROGRESS = 0.84;
-    const CRASH_END_PROGRESS = 0.94;
+    const TRANSITION_CRASH_MS = 220; // короткий лёгкий краш именно в момент перехода
 
     let useVideoFallback = false;
     let startTime = null;
     let hasCleanFrame = false;
+    let lastVideoTime = 0;
+    let crashUntil = 0;
+
+    function triggerTransitionCrash() {
+      crashUntil = performance.now() + TRANSITION_CRASH_MS;
+    }
+
+    // Фиксируем переход (зацикливание/перемотку видео)
+    video.addEventListener('seeked', triggerTransitionCrash);
 
     function switchToFallback() {
       if (useVideoFallback) return;
@@ -281,6 +288,13 @@
 
     function updateCleanFrame() {
       if (useVideoFallback || video.readyState < 2) return;
+
+      // Если время видео ушло назад — значит произошёл переход на новый цикл видео
+      if (video.currentTime + 0.08 < lastVideoTime) {
+        triggerTransitionCrash();
+      }
+      lastVideoTime = video.currentTime;
+
       try {
         cleanCtx.clearRect(0, 0, cleanFrameCanvas.width, cleanFrameCanvas.height);
         cleanCtx.fillStyle = '#ffffff';
@@ -335,15 +349,14 @@
         return;
       }
 
-      // Режем только уже вырезанный прозрачный кадр — без белого фона
-      const slices = 14;
-      const sliceH = Math.max(2, Math.floor(h / slices));
+      // Лёгкий эффект перехода: всего 6 полос с небольшим сдвигом без лишней «каши»
+      const slices = 6;
+      const sliceH = Math.max(4, Math.floor(h / slices));
 
       for (let s = 0; s < slices; s++) {
         const sy = s * sliceH;
         const sh = s === slices - 1 ? h - sy : sliceH;
-        const wave = Math.sin(now * 0.065 + s * 2.7);
-        const shiftX = Math.abs(wave) > 0.4 ? Math.round(wave * 20) : 0;
+        const shiftX = (s % 2 === 0 ? 1 : -1) * Math.round(Math.sin(now * 0.08 + s) * 7);
 
         ctx.drawImage(
           cleanFrameCanvas,
@@ -352,17 +365,13 @@
         );
       }
 
-      // Добавляем крупные «битые» пиксельные блоки только поверх существующего контура
-      const blockSize = 8;
-      for (let i = 0; i < 36; i++) {
-        const bx = Math.floor(((Math.sin(now * 0.04 + i * 19.1) + 1) * 0.5) * (w / blockSize)) * blockSize;
-        const by = Math.floor(((Math.cos(now * 0.055 + i * 11.7) + 1) * 0.5) * (h / blockSize)) * blockSize;
-        if (i % 3 === 0) {
-          ctx.clearRect(bx, by, blockSize, blockSize);
-        } else {
-          ctx.fillStyle = 'rgba(17, 17, 17, 0.85)';
-          ctx.fillRect(bx, by, blockSize, blockSize);
-        }
+      // Пара аккуратных пиксельных блоков
+      const px = 6;
+      for (let i = 0; i < 6; i++) {
+        const bx = Math.floor(((Math.sin(now * 0.05 + i * 7.3) + 1) * 0.5) * (w / px)) * px;
+        const by = Math.floor(((Math.cos(now * 0.06 + i * 5.1) + 1) * 0.5) * (h / px)) * px;
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.75)';
+        ctx.fillRect(bx, by, px, px);
       }
     }
 
@@ -371,7 +380,7 @@
       const elapsed = (now - startTime) % PASS_DURATION_MS;
       const progress = elapsed / PASS_DURATION_MS;
 
-      const isCrashing = progress >= CRASH_START_PROGRESS && progress <= CRASH_END_PROGRESS;
+      const isCrashing = now < crashUntil;
 
       const trackWidth = track.clientWidth || window.innerWidth;
       const riderWidth = rider.clientWidth || 240;
@@ -382,15 +391,15 @@
 
       let yOffset = 0;
       if (isCrashing) {
-        x += Math.sin(now * 0.09) * 9;
-        yOffset = Math.cos(now * 0.11) * 4;
+        x += Math.sin(now * 0.11) * 4;
+        yOffset = Math.cos(now * 0.13) * 2;
       }
 
       let opacity = 1;
       if (progress < 0.08) {
         opacity = progress / 0.08;
-      } else if (progress > 0.94) {
-        opacity = Math.max(0, (1 - progress) / 0.06);
+      } else if (progress > 0.92) {
+        opacity = Math.max(0, (1 - progress) / 0.08);
       }
 
       rider.style.transform = `translate3d(${x.toFixed(1)}px, ${yOffset.toFixed(1)}px, 0)`;
