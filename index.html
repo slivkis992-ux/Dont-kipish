@@ -113,10 +113,11 @@
   }
   .skater-rider{
     position:absolute;
-    bottom:-18px;
+    /* Опускаем так, чтобы колёса скейта стояли ровно на чёрной полоске */
+    bottom:-16px;
     left:0;
-    width:150px;
-    height:150px;
+    width:240px;
+    height:135px;
     will-change:transform, opacity;
     animation:skateAcross 10s linear infinite;
   }
@@ -129,12 +130,12 @@
   .skater-rider video{
     mix-blend-mode:multiply;
     filter:contrast(2.1) brightness(1.12);
-    clip-path:inset(0 0 18% 0);
+    clip-path:inset(0 0 12% 0);
   }
 
   @keyframes skateAcross{
     0%{
-      transform:translateX(-140px);
+      transform:translateX(-180px);
       opacity:0;
     }
     6%{
@@ -144,7 +145,7 @@
       opacity:1;
     }
     100%{
-      transform:translateX(calc(92vw - 20px));
+      transform:translateX(calc(92vw - 60px));
       opacity:0;
     }
   }
@@ -183,9 +184,9 @@
     .doodle.r{width:24vw;height:57vw;top:14vw}
     .doodle.l{width:42vw;height:46.5vw}
     .skater-rider{
-      width:110px;
-      height:110px;
-      bottom:-13px;
+      width:180px;
+      height:101px;
+      bottom:-12px;
       animation-duration:7.5s;
     }
   }
@@ -238,11 +239,11 @@
     <a class="phone" href="tel:+380631234567">+380 63 123 45 67</a>
   </div>
 
-  <!-- Нижняя полоска с анимацией скейтбордиста -->
+  <!-- Нижняя полоска с вырезанным скейтбордистом -->
   <div class="bottom-line">
     <div class="skater-track" aria-hidden="true">
       <div class="skater-rider" id="skater-rider">
-        <canvas id="skater-canvas" width="240" height="240"></canvas>
+        <canvas id="skater-canvas" width="320" height="180"></canvas>
       </div>
     </div>
   </div>
@@ -286,7 +287,7 @@
     shopBtn.addEventListener('click', e => e.preventDefault());
   }
 
-  // ====== УДАЛЕНИЕ БЕЛОГО ФОНА + ФОЛЛБЭК ДЛЯ file:// ======
+  // ====== УДАЛЕНИЕ БЕЛОГО ФОНА БЕЗ ЧЁРНЫХ ПОЛОС ======
   (function initTransparentSkater() {
     const rider = document.getElementById('skater-rider');
     const canvas = document.getElementById('skater-canvas');
@@ -321,7 +322,9 @@
 
       if (video.readyState >= 2) {
         try {
-          tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+          // Заливаем белым, чтобы пустые поля по краям не становились чёрными
+          tempCtx.fillStyle = '#ffffff';
+          tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
           const vw = video.videoWidth || 1;
           const vh = video.videoHeight || 1;
@@ -337,6 +340,8 @@
           const data = frame.data;
 
           for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) continue;
+
             const brightness = (data[i] + data[i + 1] + data[i + 2]) / 3;
 
             if (brightness >= THRESHOLD) {
