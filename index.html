@@ -18,16 +18,16 @@
   body{
     font-family:'Montserrat',sans-serif;
     color:var(--ink);
-    background:var(--paper);
+    background:
+      url("bg-paper.jpg") center / cover fixed no-repeat,
+      var(--paper);
     position:relative;
   }
-  /* бумажная текстура */
+  /* тонкая зернистая текстура поверх фона */
   body::before{
     content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
     background:
-      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.02' numOctaves='5' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.55 -0.12'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.08 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
-      var(--paper);
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   }
 
   /* ---------- HERO ---------- */
@@ -37,11 +37,6 @@
     padding:28px 4vw 24px;
     position:relative;overflow:hidden;
   }
-  /* серые петли-лепестки, вылезающие из углов */
-  .doodle{position:absolute;z-index:0;pointer-events:none;overflow:visible}
-  .doodle path{fill:none;stroke:rgba(0,0,0,.19);stroke-width:30;stroke-linecap:round;stroke-linejoin:round}
-  .doodle.r{right:0;top:3.6vw;width:11.5vw;height:27.5vw}
-  .doodle.l{left:0;bottom:0;width:22.7vw;height:25.2vw}
 
   header{
     display:flex;align-items:center;gap:36px;position:relative;z-index:2;
@@ -153,6 +148,7 @@
 
   /* ---------- МОБИЛЬНАЯ ВЕРСИЯ ---------- */
   @media (max-width:820px){
+    body{background-attachment:scroll}
     header{gap:16px}
     nav{gap:6px}
     nav a{font-size:14px;padding:6px 8px}
@@ -163,8 +159,6 @@
     .wordmark{font-size:22vw;text-align:center}
     .phone{font-size:17px}
     .contacts{gap:14px}
-    .doodle.r{width:24vw;height:57vw;top:14vw}
-    .doodle.l{width:42vw;height:46.5vw}
     .skater-rider{
       width:180px;
       height:101px;
@@ -185,16 +179,6 @@
 </svg>
 
 <div class="hero" id="top">
-  <!-- петли по углам -->
-  <svg class="doodle r" viewBox="0 0 192 460" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">
-    <path d="M 205 52 C 140 54, 80 95, 82 150 C 84 205, 150 235, 205 252"/>
-    <path d="M 205 264 C 150 275, 95 320, 92 365 C 90 410, 140 440, 205 447"/>
-  </svg>
-  <svg class="doodle l" viewBox="0 0 380 421" preserveAspectRatio="xMinYMax meet" aria-hidden="true">
-    <path d="M -15 112 C 8 50, 70 30, 112 48 C 152 66, 150 130, 125 185 C 112 215, 100 230, 95 240"/>
-    <path d="M -15 265 C 30 242, 70 233, 120 231 C 200 224, 290 232, 328 285 C 350 320, 338 370, 300 405 L 268 445"/>
-  </svg>
-
   <header>
     <a class="mini-logo" href="#top" aria-label="DONT KIPISH"><span>DONT</span><span>KIPISH</span></a>
     <div class="line"></div>
@@ -289,7 +273,7 @@
     const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
 
     const THRESHOLD = 225;
-    const PASS_DURATION_MS = 10000; // длительность одного проезда по полоске (10 сек)
+    const PASS_DURATION_MS = 10000;
     let useVideoFallback = false;
     let startTime = null;
 
@@ -309,7 +293,6 @@
       const endX = trackWidth - riderWidth * 0.35;
       const x = startX + (endX - startX) * progress;
 
-      // Плавное появление в начале (0..0.08) и плавное исчезновение в конце (0.92..1)
       let opacity = 1;
       if (progress < 0.08) {
         opacity = progress / 0.08;
